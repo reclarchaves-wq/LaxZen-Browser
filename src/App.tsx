@@ -9,6 +9,7 @@ import {
   ChevronUp,
   ExternalLink,
   EyeOff,
+  HardDrive,
   Home,
   Lock,
   MoreVertical,
@@ -20,6 +21,8 @@ import {
   Star,
   X,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import { clearAccessToken, googleSignIn, initAuth, logout } from './auth/googleAuth';
 import { BuiltInPages } from './components/BuiltInPages';
 import { DevToolsDrawer } from './components/DevToolsDrawer';
 import { FairPlayPanel } from './components/FairPlayPanel';
@@ -84,6 +87,7 @@ function getTitleForInternalUrl(url: string): string {
   if (route === 'browser://history') return 'History';
   if (route === 'browser://downloads') return 'Downloads';
   if (route === 'browser://bookmarks') return 'Bookmarks';
+  if (route === 'browser://drive') return 'Google Drive';
   if (route === 'browser://passwords') return 'Passwords & Autofill';
   if (route === 'browser://settings') return 'Settings';
   if (route === 'browser://help') return 'About LaxZen';
@@ -116,6 +120,12 @@ export default function App() {
   );
   const [bookmarks, setBookmarks] = useState<BookmarkEntry[]>(() =>
     loadJson<BookmarkEntry[]>(STORAGE_KEYS.bookmarks, [
+      {
+        id: 'bm_drive',
+        url: 'browser://drive',
+        title: 'Google Drive',
+        createdAt: Date.now(),
+      },
       {
         id: 'bm_1',
         url: 'browser://casino-lab',
@@ -171,6 +181,14 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth : 1280
   );
 
+  // Google Workspace / Drive OAuth session state (token strictly in memory)
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [needsAuth, setNeedsAuth] = useState(true);
+  const [googleUser, setGoogleUser] = useState<User | null>(null);
+  const [googleToken, setGoogleToken] = useState<string | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+
   const omniboxRef = useRef<HTMLInputElement>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
   const readerContainerRef = useRef<HTMLDivElement>(null);
@@ -197,6 +215,25 @@ export default function App() {
     const onResize = () => setViewportWidth(window.innerWidth);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Initialize Firebase Auth state listener for Google Drive
+  useEffect(() => {
+    const unsubscribe = initAuth(
+      (signedInUser, accessToken) => {
+        setGoogleUser(signedInUser);
+        setGoogleToken(accessToken);
+        setNeedsAuth(false);
+        setIsCheckingAuth(false);
+      },
+      () => {
+        setGoogleUser(null);
+        setGoogleToken(null);
+        setNeedsAuth(true);
+        setIsCheckingAuth(false);
+      }
+    );
+    return unsubscribe;
   }, []);
 
   // Resolve active platform layout (Windows, Android, or iOS)
@@ -240,6 +277,39 @@ export default function App() {
     setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 2600);
+  }, []);
+
+  const handleGoogleSignIn = useCallback(async () => {
+    setIsSigningIn(true);
+    setAuthNotice(null);
+    try {
+      const res = await googleSignIn();
+      if (res) {
+        setGoogleUser(res.user);
+        setGoogleToken(res.accessToken);
+        setNeedsAuth(false);
+        showToast(`Connected Google Drive (${res.user.email || 'Signed in'})`);
+      }
+    } catch {
+      setAuthNotice('Sign-in was cancelled or blocked. Please allow pop-ups and try again.');
+    } finally {
+      setIsSigningIn(false);
+    }
+  }, [showToast]);
+
+  const handleGoogleSignOut = useCallback(async () => {
+    await logout();
+    setGoogleUser(null);
+    setGoogleToken(null);
+    setNeedsAuth(true);
+    showToast('Signed out of Google Drive');
+  }, [showToast]);
+
+  const handleGoogleAuthExpired = useCallback(() => {
+    clearAccessToken();
+    setGoogleToken(null);
+    setNeedsAuth(true);
+    setAuthNotice('Your Google Drive session expired. Please sign in again.');
   }, []);
 
   const triggerBrowserFileDownload = useCallback((entry: DownloadEntry) => {
@@ -545,6 +615,9 @@ export default function App() {
           break;
         case 'bookmarks':
           openNewTab('browser://bookmarks');
+          break;
+        case 'google-drive':
+          openNewTab('browser://drive');
           break;
         case 'passwords':
           openNewTab('browser://passwords');
@@ -895,6 +968,20 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={() => openNewTab('browser://drive')}
+                aria-label="Google Drive"
+                title={googleToken ? `Google Drive (${googleUser?.email || 'Connected'})` : 'Google Drive'}
+                className={`w-8 h-8 rounded-full flex items-center justify-center hover:bg-slate-100 dark:hover:bg-zinc-800 shrink-0 ${
+                  googleToken
+                    ? 'text-blue-600 dark:text-blue-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <HardDrive className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setIsFairPlayOpen((v) => !v)}
                 aria-label="FairPlay Odds Guard"
                 title="FairPlay Odds Guard"
@@ -1214,6 +1301,18 @@ export default function App() {
                   if (prefill) setFairPlayPrefill(prefill);
                   setIsFairPlayOpen(true);
                 }}
+                driveAuth={{
+                  isCheckingAuth,
+                  needsAuth,
+                  user: googleUser,
+                  accessToken: googleToken,
+                  isSigningIn,
+                  authNotice,
+                  onSignIn: handleGoogleSignIn,
+                  onSignOut: handleGoogleSignOut,
+                  onAuthExpired: handleGoogleAuthExpired,
+                }}
+                onNotify={showToast}
               />
             </div>
           ) : activeTab?.pageData ? (
@@ -1386,6 +1485,41 @@ export default function App() {
             showToast('FairPlay session log reset');
           }}
           onExportReport={addDownloadAndTrigger}
+          isDriveConnected={Boolean(googleToken && !needsAuth)}
+          onSaveToDrive={async (filename, mimeType, content) => {
+            if (!googleToken || needsAuth) {
+              setIsFairPlayOpen(false);
+              openNewTab('browser://drive');
+              return;
+            }
+            const form = new FormData();
+            form.append(
+              'metadata',
+              new Blob([JSON.stringify({ name: filename, mimeType })], {
+                type: 'application/json',
+              })
+            );
+            form.append('file', new Blob([content], { type: mimeType }));
+            const res = await fetch(
+              'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name',
+              {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${googleToken}` },
+                body: form,
+              }
+            );
+            if (res.status === 401) {
+              handleGoogleAuthExpired();
+              setIsFairPlayOpen(false);
+              openNewTab('browser://drive');
+              return;
+            }
+            if (res.ok) {
+              showToast(`Saved "${filename}" to Google Drive`);
+            } else {
+              showToast('Could not save report to Google Drive');
+            }
+          }}
           prefillSeed={fairPlayPrefill}
         />
 

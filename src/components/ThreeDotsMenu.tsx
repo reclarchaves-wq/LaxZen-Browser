@@ -8,6 +8,7 @@ import {
   ExternalLink,
   EyeOff,
   FileDown,
+  HardDrive,
   HelpCircle,
   History,
   KeyRound,
@@ -37,6 +38,7 @@ export type MenuActionId =
   | 'history'
   | 'downloads'
   | 'bookmarks'
+  | 'google-drive'
   | 'passwords'
   | 'zoom-in'
   | 'zoom-out'
@@ -189,6 +191,13 @@ export const ThreeDotsMenu: React.FC<ThreeDotsMenuProps> = ({
             <span>Bookmarks</span>
           </span>
           <span className="text-[11px] text-slate-400 font-mono">Ctrl+Shift+O</span>
+        </button>
+
+        <button type="button" role="menuitem" className={rowClass} onClick={() => trigger('google-drive')}>
+          <span className="flex items-center gap-3 whitespace-nowrap">
+            <HardDrive className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            <span>Google Drive</span>
+          </span>
         </button>
 
         <button type="button" role="menuitem" className={rowClass} onClick={() => trigger('passwords')}>

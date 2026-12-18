@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   Globe,
+  HardDrive,
   History,
   KeyRound,
   Monitor,
@@ -21,6 +22,9 @@ import {
   Tablet,
   Trash2,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import { GoogleDriveWorkspace } from './GoogleDriveWorkspace';
+import { GoogleSignInButton } from './GoogleSignInButton';
 import {
   auditSessionStatistics,
   generateCryptographicClientSeed,
@@ -65,9 +69,27 @@ interface BuiltInPagesProps {
     clientSeed: string;
     nonce: number;
   }) => void;
+  driveAuth: {
+    isCheckingAuth: boolean;
+    needsAuth: boolean;
+    user: User | null;
+    accessToken: string | null;
+    isSigningIn: boolean;
+    authNotice: string | null;
+    onSignIn: () => void;
+    onSignOut: () => void;
+    onAuthExpired: () => void;
+  };
+  onNotify: (msg: string) => void;
 }
 
 const QUICK_DIALS = [
+  {
+    title: 'Google Drive',
+    subtitle: 'Files & Cloud Storage',
+    url: 'browser://drive',
+    isDrive: true,
+  },
   {
     title: 'FairPlay Casino Bench',
     subtitle: 'Equal-odds & RNG audit lab',
@@ -116,6 +138,8 @@ export const BuiltInPages: React.FC<BuiltInPagesProps> = ({
   casinoRounds,
   onRecordCasinoRound,
   onOpenFairPlay,
+  driveAuth,
+  onNotify,
 }) => {
   const [newTabQuery, setNewTabQuery] = useState('');
   const [historyFilter, setHistoryFilter] = useState('');
@@ -186,7 +210,7 @@ export const BuiltInPages: React.FC<BuiltInPagesProps> = ({
             <h2 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               Quick Access
             </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
               {QUICK_DIALS.map((item) => (
                 <button
                   key={item.url}
@@ -195,7 +219,13 @@ export const BuiltInPages: React.FC<BuiltInPagesProps> = ({
                   className="p-3.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-blue-400 dark:hover:border-blue-600 text-left transition-colors group"
                 >
                   <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mb-2.5 text-slate-700 dark:text-slate-200 group-hover:text-blue-600 dark:group-hover:text-blue-400">
-                    {item.isCasino ? <Scale className="w-4 h-4" /> : <Globe className="w-4 h-4" />}
+                    {'isDrive' in item && item.isDrive ? (
+                      <HardDrive className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    ) : 'isCasino' in item && item.isCasino ? (
+                      <Scale className="w-4 h-4" />
+                    ) : (
+                      <Globe className="w-4 h-4" />
+                    )}
                   </div>
                   <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
                     {item.title}
@@ -269,8 +299,58 @@ export const BuiltInPages: React.FC<BuiltInPagesProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Google Drive Workspace Connect Card */}
+          <div className="p-5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                <HardDrive className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                <span>Google Drive</span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                {driveAuth.needsAuth || !driveAuth.accessToken
+                  ? 'Connect your Google account to browse, upload, download, and manage Drive files directly inside LaxZen Browser.'
+                  : `Signed in as ${driveAuth.user?.email || 'Google User'}.`}
+              </p>
+            </div>
+            <div className="shrink-0">
+              {driveAuth.needsAuth || !driveAuth.accessToken ? (
+                <GoogleSignInButton
+                  onClick={driveAuth.onSignIn}
+                  disabled={driveAuth.isSigningIn}
+                  label={driveAuth.isSigningIn ? 'Signing in...' : 'Sign in with Google'}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('browser://drive')}
+                  className="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                >
+                  Open Google Drive
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </div>
+    );
+  }
+
+  // 1B. GOOGLE DRIVE WORKSPACE
+  if (route === 'browser://drive') {
+    return (
+      <GoogleDriveWorkspace
+        isCheckingAuth={driveAuth.isCheckingAuth}
+        needsAuth={driveAuth.needsAuth}
+        user={driveAuth.user}
+        accessToken={driveAuth.accessToken}
+        isSigningIn={driveAuth.isSigningIn}
+        authNotice={driveAuth.authNotice}
+        onSignIn={driveAuth.onSignIn}
+        onSignOut={driveAuth.onSignOut}
+        onAuthExpired={driveAuth.onAuthExpired}
+        onNotify={onNotify}
+      />
     );
   }
 

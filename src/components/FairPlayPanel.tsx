@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  HardDrive,
   RefreshCw,
   Scale,
   ShieldAlert,
@@ -25,6 +26,8 @@ interface FairPlayPanelProps {
   rounds: CasinoRoundLog[];
   onClearRounds: () => void;
   onExportReport: (filename: string, mimeType: string, content: string) => void;
+  onSaveToDrive?: (filename: string, mimeType: string, content: string) => Promise<void>;
+  isDriveConnected?: boolean;
   prefillSeed?: {
     serverSeed: string;
     serverSeedHash: string;
@@ -42,6 +45,8 @@ export const FairPlayPanel: React.FC<FairPlayPanelProps> = ({
   rounds,
   onClearRounds,
   onExportReport,
+  onSaveToDrive,
+  isDriveConnected = false,
   prefillSeed,
   onUpdateClientSeed,
 }) => {
@@ -283,14 +288,50 @@ export const FairPlayPanel: React.FC<FairPlayPanelProps> = ({
               </p>
             )}
 
-            <button
-              type="button"
-              onClick={handleExportAuditJson}
-              className="w-full py-2.5 px-4 rounded-lg border border-slate-300 dark:border-zinc-700 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center justify-center gap-2"
-            >
-              <Download className="w-4 h-4" />
-              <span>Export Fairness Audit Report (.json)</span>
-            </button>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handleExportAuditJson}
+                className="w-full py-2.5 px-4 rounded-lg border border-slate-300 dark:border-zinc-700 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center justify-center gap-2"
+              >
+                <Download className="w-4 h-4" />
+                <span>Export Fairness Audit Report (.json)</span>
+              </button>
+              {onSaveToDrive && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const payload = {
+                      exportedAt: new Date().toISOString(),
+                      url: activeUrl,
+                      pageAudit: pageReport,
+                      sessionStatistics: sessionAudit,
+                      recentRounds: rounds.slice(0, 50),
+                    };
+                    const domain = (() => {
+                      try {
+                        return new URL(activeUrl).hostname.replace(/[^a-z0-9.-]/gi, '_');
+                      } catch {
+                        return 'browser_session';
+                      }
+                    })();
+                    onSaveToDrive(
+                      `fairplay_audit_${domain}.json`,
+                      'application/json',
+                      JSON.stringify(payload, null, 2)
+                    );
+                  }}
+                  className="w-full py-2.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-2"
+                >
+                  <HardDrive className="w-4 h-4" />
+                  <span>
+                    {isDriveConnected
+                      ? 'Save Audit Report to Google Drive'
+                      : 'Connect Google Drive to Save Report'}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 
